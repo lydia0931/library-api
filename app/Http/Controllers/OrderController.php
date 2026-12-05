@@ -110,24 +110,6 @@ class OrderController extends Controller
         return response()->json($orders);
     }
 
-    // PATCH /orders/{id}/received
-    public function received(Request $request, $id)
-    {
-        $this->requireRole($request, 'borrower');
-
-        $order = Order::where('user_id', $request->user()->id)->findOrFail($id);
-
-        if ($order->status !== 'sent') {
-            throw ValidationException::withMessages([
-                'status' => ['لا يمكن تأكيد الاستلام قبل أن تكون الطلبية بحالة تم الإرسال'],
-            ]);
-        }
-
-        $order->update(['status' => 'received']);
-
-        return response()->json(['id' => $order->id, 'status' => $order->status]);
-    }
-
     // ---------- صاحب المكتبة ----------
 
     // GET /orders
@@ -155,37 +137,40 @@ class OrderController extends Controller
 
         return response()->json($this->format($order, true));
     }
-
-    // PATCH /orders/{id}/status  → sent + تنقيص الكمية
+    // PATCH /orders/{id}/status  (preparing → sent → received)
     public function updateStatus(Request $request, $id)
     {
         $this->requireRole($request, 'owner');
 
-        $request->validate(['status' => 'required|in:sent']);
+        $data = $request->validate(['status' => 'required|in:sent,received']);
 
-        $order = DB::transaction(function () use ($id) {
+        $order = DB::transaction(function () use ($id, $data) {
             $order = Order::with('items')->lockForUpdate()->findOrFail($id);
 
-            // الانتقال مسموح فقط من preparing (وهيك ما بينقص مرتين)
-            if ($order->status !== 'preparing') {
+            $next = ['preparing' => 'sent', 'sent' => 'received'];
+
+            if (($next[$order->status] ?? null) !== $data['status']) {
                 throw ValidationException::withMessages([
-                    'status' => ['انتقال غير مسموح: الطلبية ليست بحالة قيد التحضير'],
+                    'status' => ['انتقال غير مسموح للحالة الحالية'],
                 ]);
             }
 
-            foreach ($order->items as $item) {
-                $book = Book::lockForUpdate()->find($item->book_id);
+            // تنقيص الكمية يصير مرة وحدة، عند الانتقال إلى sent فقط
+            if ($data['status'] === 'sent') {
+                foreach ($order->items as $item) {
+                    $book = Book::lockForUpdate()->find($item->book_id);
 
-                if (!$book || $book->quantity < $item->quantity) {
-                    throw ValidationException::withMessages([
-                        'status' => ['كمية غير كافية للكتاب: ' . ($book->name ?? $item->book_id)],
-                    ]);
+                    if (!$book || $book->quantity < $item->quantity) {
+                        throw ValidationException::withMessages([
+                            'status' => ['كمية غير كافية للكتاب: ' . ($book->name ?? $item->book_id)],
+                        ]);
+                    }
+
+                    $book->decrement('quantity', $item->quantity);
                 }
-
-                $book->decrement('quantity', $item->quantity);
             }
 
-            $order->update(['status' => 'sent']);
+            $order->update(['status' => $data['status']]);
 
             return $order;
         });

@@ -14,7 +14,6 @@ Route::middleware('auth:sanctum')->group(function () {
     // المستعير
     Route::post('/orders', [OrderController::class, 'store']);
     Route::get('/orders/my', [OrderController::class, 'my']);
-    Route::patch('/orders/{id}/received', [OrderController::class, 'received']);
 
     // صاحب المكتبة
     Route::get('/orders', [OrderController::class, 'index']);
