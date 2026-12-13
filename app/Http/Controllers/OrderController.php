@@ -1,7 +1,6 @@
 <?php
 
 namespace App\Http\Controllers;
-
 use App\Models\Book;
 use App\Models\Order;
 use Illuminate\Http\Request;
@@ -10,7 +9,6 @@ use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
-    // ---------- أدوات مساعدة ----------
 
     private function requireRole(Request $request, string $role): void
     {
@@ -44,7 +42,6 @@ class OrderController extends Controller
         return $data;
     }
 
-    // ---------- المستعير ----------
 
     // POST /orders
     public function store(Request $request)
@@ -93,6 +90,7 @@ class OrderController extends Controller
 
             return $order;
         });
+        
         return response()->json($this->format($order->fresh()), 201);
     }
 
