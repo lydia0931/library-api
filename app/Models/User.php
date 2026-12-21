@@ -10,8 +10,10 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable;
-
-    protected $fillable = ['name', 'email', 'phone', 'password', 'role'];
+protected $fillable = [
+    'name', 'email', 'phone', 'password', 'role',
+    'otp_code', 'otp_expires_at', 'email_verified_at',
+];
 
     protected $hidden = ['password', 'remember_token'];
 
