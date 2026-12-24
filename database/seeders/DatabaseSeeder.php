@@ -12,6 +12,7 @@ class DatabaseSeeder extends Seeder
         User::create([
             'name'              => 'Library Owner',
             'email'             => 'owner@library.com',
+            'phone'             => '0900000000',
             'password'          => '123456',
             'role'              => 'owner',
             'email_verified_at' => now(),
