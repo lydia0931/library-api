@@ -2,38 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Services\OtpService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
 
 class AuthController extends Controller
 {
-    private function userData(User $user): array
+    public function __construct(private OtpService $otp)
     {
-        return [
-            'id'         => $user->id,
-            'name'       => $user->name,
-            'email'      => $user->email,
-            'phone'      => $user->phone,
-            'avatar_url' => null,
-            'role'       => $user->role,
-        ];
-    }
-
-    private function sendOtp(User $user, string $subject = 'تأكيد الحساب - المكتبة'): void
-    {
-        $otp = (string) random_int(100000, 999999);
-
-        $user->update([
-            'otp_code'       => $otp,
-            'otp_expires_at' => now()->addMinutes(10),
-        ]);
-
-        Mail::raw("رمز التحقق الخاص بك هو: {$otp}", function ($message) use ($user, $subject) {
-            $message->to($user->email)->subject($subject);
-        });
     }
 
     // POST /auth/register
@@ -49,7 +28,7 @@ class AuthController extends Controller
         $data['role'] = 'borrower';
 
         $user = User::create($data);
-        $this->sendOtp($user);
+        $this->otp->send($user);
 
         return response()->json([
             'message' => 'تم التسجيل، يرجى إدخال رمز التحقق المرسل إلى بريدك الإلكتروني',
@@ -68,24 +47,21 @@ class AuthController extends Controller
 
         $user = User::where('email', $data['email'])->first();
 
-        if (!$user || !$user->otp_code || $user->otp_code !== $data['otp_code']) {
+        if (!$user || !$this->otp->matches($user, $data['otp_code'])) {
             return response()->json(['message' => 'رمز التحقق غير صحيح'], 422);
         }
 
-        if ($user->otp_expires_at && now()->greaterThan($user->otp_expires_at)) {
+        if ($this->otp->isExpired($user)) {
             return response()->json(['message' => 'انتهت صلاحية رمز التحقق، اطلب رمزاً جديداً'], 422);
         }
 
-        $user->update([
-            'email_verified_at' => now(),
-            'otp_code'          => null,
-            'otp_expires_at'    => null,
-        ]);
+        $user->update(['email_verified_at' => now()]);
+        $this->otp->clear($user);
 
         return response()->json([
             'message' => 'تم تأكيد الحساب بنجاح',
             'token'   => $user->createToken('mobile')->plainTextToken,
-            'user'    => $this->userData($user),
+            'user'    => UserResource::make($user)->resolve(),
         ]);
     }
 
@@ -97,7 +73,7 @@ class AuthController extends Controller
         $user = User::where('email', $data['email'])->first();
 
         if ($user && !$user->email_verified_at) {
-            $this->sendOtp($user);
+            $this->otp->send($user);
         }
 
         return response()->json(['message' => 'إذا كان الحساب موجوداً، تم إرسال رمز جديد']);
@@ -126,7 +102,7 @@ class AuthController extends Controller
 
         return response()->json([
             'token' => $user->createToken('mobile')->plainTextToken,
-            'user'  => $this->userData($user),
+            'user'  => UserResource::make($user)->resolve(),
         ]);
     }
 
@@ -138,7 +114,7 @@ class AuthController extends Controller
         $user = User::where('email', $data['email'])->first();
 
         if ($user && $user->email_verified_at) {
-            $this->sendOtp($user, 'استعادة كلمة المرور - المكتبة');
+            $this->otp->send($user, 'استعادة كلمة المرور - المكتبة');
         }
 
         return response()->json(['message' => 'إذا كان الحساب موجوداً، تم إرسال رمز إلى بريدك الإلكتروني']);
@@ -155,19 +131,16 @@ class AuthController extends Controller
 
         $user = User::where('email', $data['email'])->first();
 
-        if (!$user || !$user->email_verified_at || !$user->otp_code || $user->otp_code !== $data['otp_code']) {
+        if (!$user || !$user->email_verified_at || !$this->otp->matches($user, $data['otp_code'])) {
             return response()->json(['message' => 'رمز التحقق غير صحيح'], 422);
         }
 
-        if ($user->otp_expires_at && now()->greaterThan($user->otp_expires_at)) {
+        if ($this->otp->isExpired($user)) {
             return response()->json(['message' => 'انتهت صلاحية الرمز، اطلب رمزاً جديداً'], 422);
         }
 
-        $user->update([
-            'password'       => $data['password'],
-            'otp_code'       => null,
-            'otp_expires_at' => null,
-        ]);
+        $user->update(['password' => $data['password']]);
+        $this->otp->clear($user);
 
         $user->tokens()->delete();
 
@@ -185,7 +158,7 @@ class AuthController extends Controller
     // GET /auth/me
     public function me(Request $request)
     {
-        return response()->json($this->userData($request->user()));
+        return response()->json(UserResource::make($request->user())->resolve());
     }
 
     // PATCH /auth/profile
@@ -200,6 +173,6 @@ class AuthController extends Controller
 
         $user->update($data);
 
-        return response()->json($this->userData($user));
+        return response()->json(UserResource::make($user)->resolve());
     }
 }
