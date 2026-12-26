@@ -5,7 +5,6 @@ use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
 
-// حد للمحاولات لمنع تخمين كلمة المرور أو رمز التحقق
 Route::middleware('throttle:6,1')->prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register']);
     Route::post('/verify-email', [AuthController::class, 'verifyEmail']);
@@ -23,6 +22,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('role:borrower')->group(function () {
         Route::post('/orders', [OrderController::class, 'store']);
         Route::get('/orders/my', [OrderController::class, 'my']);
+        Route::patch('/orders/my/{id}/received', [OrderController::class, 'confirmReceived'])->whereNumber('id');
     });
 
     Route::middleware('role:owner')->group(function () {

@@ -68,6 +68,9 @@ class Back1Test extends TestCase
         $this->patchJson("/api/orders/{$orderId}/status", ['status' => 'sent'])->assertUnprocessable();
         $this->patchJson("/api/orders/{$orderId}/payment", ['payment_status' => 'paid'])
             ->assertOk()->assertJsonPath('payment_status', 'paid');
+            $this->actingAs($borrower, 'sanctum')
+    ->patchJson("/api/orders/my/{$orderId}/received")
+    ->assertOk()->assertJsonPath('status', 'received');
     }
 
     private function makeUser(string $role, string $phone): User
