@@ -71,13 +71,4 @@ class OrderController extends Controller
 
         return response()->json($order->only('id', 'payment_status'));
     }
-
-    // PATCH /orders/my/{id}/received  (المستعير بيأكد الاستلام)
-    public function confirmReceived(Request $request, int $id)
-    {
-        $order = $request->user()->orders()->findOrFail($id);
-        $order = $this->orders->changeStatus($order->id, Order::STATUS_RECEIVED);
-
-        return response()->json($order->only('id', 'status'));
-    }
 }

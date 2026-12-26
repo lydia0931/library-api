@@ -26,7 +26,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/wallet/requests/my', [TopUpRequestController::class, 'my']);
         Route::post('/orders', [OrderController::class, 'store']);
         Route::get('/orders/my', [OrderController::class, 'my']);
-        Route::patch('/orders/my/{id}/received', [OrderController::class, 'confirmReceived'])->whereNumber('id');
+      
     });
 
     Route::middleware('role:owner')->group(function () {
