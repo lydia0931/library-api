@@ -16,6 +16,7 @@ class UserResource extends JsonResource
             'phone'      => $this->phone,
             'avatar_url' => null,
             'role'       => $this->role,
+            'balance'    => (float) $this->balance,
         ];
     }
 }

@@ -16,7 +16,7 @@ class Order extends Model
     ];
 
     protected $fillable = [
-        'user_id', 'status', 'payment_status', 'payment_method',
+        'user_id', 'total', 'status', 'payment_status', 'payment_method',
         'payment_info', 'address', 'latitude', 'longitude',
     ];
 

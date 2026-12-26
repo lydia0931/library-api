@@ -12,10 +12,18 @@ class OrderService
 {
     public function create(User $borrower, array $data): Order
     {
-        $this->ensureBooksAvailable($data['items']);
+        $total = $this->calculateTotal($data['items']);
 
-        return DB::transaction(function () use ($borrower, $data) {
+        return DB::transaction(function () use ($borrower, $data, $total) {
+            $paidByWallet = $data['payment']['method'] === 'wallet';
+
+            if ($paidByWallet) {
+                $this->payFromWallet($borrower, $total);
+            }
+
             $order = $borrower->orders()->create([
+                'total'          => $total,
+                'payment_status' => $paidByWallet ? 'paid' : 'unpaid',
                 'payment_method' => $data['payment']['method'],
                 'payment_info'   => $data['payment']['info'] ?? null,
                 'address'        => $data['location']['address'],
@@ -52,8 +60,10 @@ class OrderService
         });
     }
 
-    private function ensureBooksAvailable(array $items): void
+    private function calculateTotal(array $items): float
     {
+        $total = 0;
+
         foreach ($items as $item) {
             $book = Book::findOrFail($item['book_id']);
 
@@ -62,7 +72,25 @@ class OrderService
                     'items' => ["الكمية غير كافية للكتاب: {$book->name}"],
                 ]);
             }
+
+            $total += $book->price * $item['quantity'];
         }
+
+        return round($total, 2);
+    }
+
+    private function payFromWallet(User $borrower, float $total): void
+    {
+        // القفل بيمنع صرف نفس الرصيد بطلبيتين بنفس اللحظة
+        $user = User::lockForUpdate()->findOrFail($borrower->id);
+
+        if ($user->balance < $total) {
+            throw ValidationException::withMessages([
+                'payment' => ['رصيد المحفظة غير كافٍ'],
+            ]);
+        }
+
+        $user->decrement('balance', $total);
     }
 
     private function decrementStock(Order $order): void

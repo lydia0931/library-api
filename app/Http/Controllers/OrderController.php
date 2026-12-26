@@ -64,18 +64,20 @@ class OrderController extends Controller
     {
         $data = $request->validate(['payment_status' => 'required|in:unpaid,paid']);
 
+        // طلبيات المحفظة مدفوعة تلقائياً وما بتتغير
+        abort_if($order->payment_method === 'wallet', 422, 'الطلبية مدفوعة من المحفظة');
+
         $order->update($data);
 
         return response()->json($order->only('id', 'payment_status'));
     }
-   
-public function confirmReceived(Request $request, int $id)
-{
-    $order = $request->user()->orders()->findOrFail($id);
 
-  
-    $order = $this->orders->changeStatus($order->id, Order::STATUS_RECEIVED);
+    // PATCH /orders/my/{id}/received  (المستعير بيأكد الاستلام)
+    public function confirmReceived(Request $request, int $id)
+    {
+        $order = $request->user()->orders()->findOrFail($id);
+        $order = $this->orders->changeStatus($order->id, Order::STATUS_RECEIVED);
 
-    return response()->json($order->only('id', 'status'));
-}
+        return response()->json($order->only('id', 'status'));
+    }
 }

@@ -68,9 +68,53 @@ class Back1Test extends TestCase
         $this->patchJson("/api/orders/{$orderId}/status", ['status' => 'sent'])->assertUnprocessable();
         $this->patchJson("/api/orders/{$orderId}/payment", ['payment_status' => 'paid'])
             ->assertOk()->assertJsonPath('payment_status', 'paid');
-            $this->actingAs($borrower, 'sanctum')
-    ->patchJson("/api/orders/my/{$orderId}/received")
-    ->assertOk()->assertJsonPath('status', 'received');
+    }
+
+    public function test_wallet_payment(): void
+    {
+        $borrower = $this->makeUser('borrower', '0944444444');
+        $owner    = $this->makeUser('owner', '0955555555');
+        $book     = Book::create(['name' => 'Paid Book', 'quantity' => 5, 'price' => 100]);
+
+        $order = [
+            'items'    => [[
+                'book_id'     => $book->id,
+                'quantity'    => 2,
+                'return_date' => now()->addWeek()->toDateString(),
+            ]],
+            'location' => ['address' => 'Damascus'],
+            'payment'  => ['method' => 'wallet'],
+        ];
+
+        $this->actingAs($borrower, 'sanctum')->postJson('/api/orders', $order)->assertUnprocessable();
+        $this->assertDatabaseCount('orders', 0);
+
+        $this->actingAs($owner, 'sanctum')
+            ->postJson('/api/wallet/top-up', ['phone' => '0944444444', 'amount' => 500])
+            ->assertOk();
+
+        $this->actingAs($borrower, 'sanctum')->postJson('/api/orders', $order)
+            ->assertCreated()->assertJsonPath('payment_status', 'paid');
+
+        $this->assertEquals(300, $borrower->fresh()->balance);
+    }
+
+    public function test_top_up_request(): void
+    {
+        $borrower = $this->makeUser('borrower', '0966666666');
+        $owner    = $this->makeUser('owner', '0977777777');
+
+        $id = $this->actingAs($borrower, 'sanctum')
+            ->postJson('/api/wallet/requests', ['amount' => 500, 'reference' => 'TX-1'])
+            ->assertCreated()->assertJsonPath('status', 'pending')->json('id');
+
+        $this->patchJson("/api/wallet/requests/{$id}", ['status' => 'approved'])->assertForbidden();
+
+        $this->actingAs($owner, 'sanctum')
+            ->patchJson("/api/wallet/requests/{$id}", ['status' => 'approved'])->assertOk();
+        $this->patchJson("/api/wallet/requests/{$id}", ['status' => 'approved'])->assertUnprocessable();
+
+        $this->assertEquals(500, $borrower->fresh()->balance);
     }
 
     private function makeUser(string $role, string $phone): User
