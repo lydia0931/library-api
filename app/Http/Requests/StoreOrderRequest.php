@@ -16,7 +16,7 @@ class StoreOrderRequest extends FormRequest
             'location.address'    => 'required|string|max:255',
             'location.latitude'   => 'nullable|numeric|between:-90,90',
             'location.longitude'  => 'nullable|numeric|between:-180,180',
-            'payment.method'      => 'required|string|max:50',
+            'payment.method'      => 'required|in:cash',
             'payment.info'        => 'nullable|string|max:255',
         ];
     }
